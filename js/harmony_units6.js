@@ -148,7 +148,10 @@
   /* ---------- ★3：1 つの 和音の まちがい（エンジンで 判定） ---------- */
   var VF = [['range', '音域の 外の 音が ある'], ['incomplete', '第3音が ない'], ['dblLT', '導音を 重ねている'], ['cross', '声部が 交差している'], ['space', '上の 声部の 間が 広すぎる'], ['ok', 'まちがいは ない']];
   var vfName = function (k) { return VF.filter(function (x) { return x[0] === k; })[0][1]; };
-  add('voiceFault', 'h02', 3, function (R) {
+  add('voiceFault', 'h02', 3, function (R) { return vfGen(R, null); });
+  function vfGen(R, only) {   // only：出す まちがいの 種類（その 単元までに 習った もの）
+    var VF0 = VF; if (only) VF = VF0.filter(function (x) { return only.indexOf(x[0]) >= 0; });
+    try {
     for (var t = 0; t < 200; t++) {
       var mn = R() < 0.3, key = rkey(R, mn), ch = C(pick([1, 4, 5, 5, 6, 2], R)), clean = R() < 0.25;
       var all = shuffle(H.cands(key, mn, ch, null, true, null, true), R).slice(0, 400), v = null, kind = null;
@@ -163,7 +166,8 @@
       return { q: kname(key, mn) + '。この ' + H.label(ch) + ' の 4 声の 書き方で、まちがっているのは？', fig: fig(key, mn, [ch], [v], { zoom: 2.4 }), ch: m.ch, a: m.a, ex: '<b>' + vfName(kind) + '</b>。' + msg, play: [[v.map(function (p) { return M.str(p); }), 2]] };
     }
     throw new Error('voiceFault');
-  });
+    } finally { VF = VF0; }
+  }
   /* ---------- ★3：つなぎの まちがいの 種類（エンジンで 判定） ---------- */
   var TF = [['p5', '連続5度'], ['p8', '連続8度'], ['lt', '導音が 主音へ 進まない'], ['sev', '第7音が 2度 下行しない'], ['leap', '7度や オクターブを こえる 跳躍'], ['aug', '増・減音程の 進行'], ['ok', 'まちがいは ない']];
   var tfName = function (k) { return TF.filter(function (x) { return x[0] === k; })[0][1]; };
@@ -216,11 +220,11 @@
   }
   nctAna('nctAna1', 'h07', ['pass', 'neigh', 'app', 'sus'], ['経過音', '刺繍音', '倚音', '掛留音']);
   nctAna('nctAna2', 'h22', ['app', 'sus', 'ant', 'esc', 'pass', 'neigh'], ['経過音', '刺繍音', '倚音', '掛留音', '先取音', '逸音']);
-  add('voiceFault1', 'h01', 3, function (R, st) { return GK.Q.T.voiceFault.gen(R, st); });
+  add('voiceFault1', 'h01', 3, function (R, st) { return vfGen(R, ['range', 'cross', 'space', 'ok']); });
   add('connFault', 'h03', 3, function (R, st) { return GK.Q.T.transFault.gen(R, st); });
 
   // 単元に 登録
-  var REG = { h01: ['voiceFault1'], h03: ['connFault'], h07: ['nctAna1'], h22: ['nctAna2'], h02: ['voiceFault'], h04: ['transFault'], h14: ['anaWork'], h21: ['seqAna', 'anaSeq'], h05: ['anaBasic'], h06: ['anaInv', 'spInv'], h08: ['anaSub'], h09: ['anaMinor'], h10: ['anaV7', 'nextV7'], h11: ['anaSix'], h12: ['sevEasy', 'anaSev', 'spSev'], h13: ['anaNine'], h15: ['anaSec', 'spSec'], h17: ['anaBor', 'spBor'], h18: ['anaNap'], h19: ['anaA6', 'spAlt', 'nextAlt'], h20: ['anaOmit'] };
+  var REG = { h01: ['voiceFault1'], h07: ['nctAna1'], h22: ['nctAna2'], h02: ['voiceFault'], h04: ['transFault'], h14: ['anaWork'], h21: ['seqAna', 'anaSeq'], h05: ['anaBasic'], h06: ['anaInv', 'spInv'], h08: ['anaSub'], h09: ['anaMinor'], h10: ['anaV7', 'nextV7'], h11: ['anaSix'], h12: ['sevEasy', 'anaSev', 'spSev'], h13: ['anaNine'], h15: ['anaSec', 'spSec'], h17: ['anaBor', 'spBor'], h18: ['anaNap'], h19: ['anaA6', 'spAlt', 'nextAlt'], h20: ['anaOmit'] };
   Object.keys(REG).forEach(function (u) { var U2 = GK.UNIT[u] || (GK.UNITDEF || []).filter(function (x) { return x.id === u; })[0]; if (U2) REG[u].forEach(function (t) { if (U2.types.indexOf(t) < 0) U2.types.push(t); }); });
   var nm = { voiceFault1: '配置の まちがい（応用）', connFault: '連結の まちがい（応用）', nctAna1: '非和声音の 分析', nctAna2: '非和声音の 分析（応用）', voiceFault: '和音の 書き方の まちがい', transFault: 'つなぎの まちがいの 種類', anaWork: '和声分析（総合）', anaSeq: '和声分析（反復進行）', anaBasic: '和声分析（基本）', anaInv: '和声分析（転回形）', anaSub: '和声分析（副三和音）', anaMinor: '和声分析（短調）', anaV7: '和声分析（Ⅴ₇）', anaSix: '和声分析（四六）', anaSev: '和声分析（七の和音）', anaNine: '和声分析（Ⅴ₉）', anaSec: '和声分析（副属和音）', anaBor: '和声分析（準固有）', anaNap: '和声分析（ナポリ）', anaA6: '和声分析（増六）', anaOmit: '和声分析（根音省略）',
     spInv: '構成音から 和音記号（転回形）', spSev: '構成音から 和音記号（七の和音）', spSec: '構成音から 和音記号（副属和音）', spAlt: '構成音から 和音記号（ナポリ・増六）', spBor: '構成音から 和音記号（準固有）', nextAlt: '変化和音の 進み先', nextV7: 'Ⅴ₇ 転回形・Ⅱ₇ の 進み先', sevEasy: '七の和音の きほん', seqAna: '反復進行の バス' };
