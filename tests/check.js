@@ -149,6 +149,21 @@ function serve() {
     await p.evaluate(() => { localStorage.clear(); localStorage.setItem('gk:set', JSON.stringify({ sound: false })); });
   }
 
+  // 7 課題の 不正防止（確認コード・記録の 印）
+  {
+    const r = await p.evaluate(() => {
+      localStorage.setItem('gk:myTasks', JSON.stringify([{ tid: 'test01', units: ['u01'], at: Date.now() - 1000 }]));
+      localStorage.setItem('gk:task', JSON.stringify({ tid: 'test01', units: ['u01'], at: '', t0: Date.now(), at0: Date.now(), res: {} }));
+      GK.taskNote('u01', 7, 8, { sec: 120 });
+      const t = GK.store.get('task'), txt = GK.task.reportText(t, 'テスト');
+      const ok = GK.task.verify(txt).ok, ng1 = GK.task.verify(txt.replace('テスト 7/8', 'テスト 8/8')).ok;
+      t.res.u01[0].n = 8; const ng2 = GK.task.verify(GK.task.reportText(t, 'テスト')).ok;
+      localStorage.removeItem('gk:task'); localStorage.removeItem('gk:myTasks');
+      return { ok, ng1, ng2 };
+    });
+    out(r.ok && !r.ng1 && !r.ng2, '課題の 不正防止（そのままは ✅・文章の 書きかえ と 記録の 書きかえは ⚠）' + (r.ok && !r.ng1 && !r.ng2 ? '' : ' ' + JSON.stringify(r)));
+  }
+
   out(!pageErr.length, 'ページの エラー なし' + (pageErr.length ? '\n   ' + pageErr.slice(0, 5).join('\n   ') : ''));
   await b.close(); srv.close();
   console.log(fail ? '\n' + fail + ' 件 まちがいが あります' : '\nぜんぶ OK');

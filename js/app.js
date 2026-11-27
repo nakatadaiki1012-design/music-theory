@@ -128,8 +128,31 @@
      いくつかの問題を 順に解く（演習・テスト）
      o = { qs, mode: 'prac' | 'test', title, onEnd(res), back }
      ========================================================= */
+  /* ---------- 途中の 問題セットを 保存（ページを とじても 続きから） ----------
+     key ごとに 1 つ。問題は 種（q.re）で 保存し、もどる ときに 同じ 問題を 作りなおす */
+  var RUN_DAYS = 14;
+  GK.runLoad = function (key) {
+    var all = GK.store.get('runs', {}), d = all[key];
+    if (!d || !Array.isArray(d.qs) || !Array.isArray(d.res) || Date.now() - (d.at || 0) > RUN_DAYS * 864e5) return null;
+    try {
+      var qs = d.qs.map(function (e) { var q = GK.Q.remake(e); if (e.r) q.retry = true; if (e.m) q.mix = true; return q; });
+      return { qs: qs, res: d.res.slice(0, qs.length), at: d.at, t0: d.t0 || d.at };
+    } catch (e) { GK.runClear(key); return null; }
+  };
+  GK.runClear = function (key) { var all = GK.store.get('runs', {}); if (all[key]) { delete all[key]; GK.store.set('runs', all); } };
+  function runSave(key, qs, res, t0) {
+    if (!key || qs.some(function (q) { return !q.re; })) return;
+    var all = GK.store.get('runs', {}), now = Date.now();
+    Object.keys(all).forEach(function (k) { if (!all[k] || now - (all[k].at || 0) > RUN_DAYS * 864e5) delete all[k]; });
+    all[key] = { qs: qs.map(function (q) { return Object.assign({}, q.re, q.retry ? { r: 1 } : {}, q.mix ? { m: 1 } : {}); }), res: res.map(function (r) { return { p: r.pick, ok: !!r.ok }; }), at: now, t0: t0 };
+    var ks = Object.keys(all).sort(function (a, b) { return all[b].at - all[a].at; }); ks.slice(20).forEach(function (k) { delete all[k]; });
+    GK.store.set('runs', all);
+  }
+  // テストは 始めた 瞬間に 保存（1 問も 答えずに とじて 問題を かえる ことを ふせぐ）
+  function runSave0(key, qs) { runSave(key, qs, [], Date.now()); }
   GK.runSet = function (box, o) {
-    var i = 0, res = [];
+    var i = 0, res = [], t0 = o.t0 || Date.now();
+    if (o.resume) { res = o.resume.map(function (r, j) { return { q: o.qs[j], pick: r.p, ok: r.ok }; }); i = res.length; }
     box.innerHTML = '<section class="panel qz"></section>';
     var el = $('.qz', box);
     quizKeys(function () { return el; });
@@ -153,6 +176,7 @@
             }
           }
           var p = $('.prog', el); if (p) p.outerHTML = prog().replace(/<span>.*$/, '');
+          runSave(o.save, o.qs, res, t0);
         },
         next: function () { i++; if (i < o.qs.length) show(); else end(); },
         nextLabel: i === o.qs.length - 1 ? '結果を見る ▶' : '次へ ▶'
@@ -161,9 +185,10 @@
     function end() {
       var n = res.filter(function (r) { return r.ok && !r.q.retry; }).length;
       GK.onKey(null);
-      o.onEnd(res, n);
+      if (o.save) GK.runClear(o.save);
+      o.onEnd(res, n, { t0: t0, sec: Math.round((Date.now() - t0) / 1000) });
     }
-    show();
+    if (i >= o.qs.length) end(); else show();
   };
   // 解説を 1 問ずつ見る
   GK.review = function (box, res, back) {
@@ -222,7 +247,7 @@
       '<h2 class="cname">' + (tab === 'harm' ? '和声法' : tab === 'cp' ? '対位法' : '楽典') + '</h2><p class="cdesc">' + (tab === 'harm' ? '四声部の 和音の つなぎ方を、楽譜と 音で 見て・聴いて・自分で 書いて 身につける' : tab === 'cp' ? '2 つの メロディーを 同時に 歌わせる 技術。定旋律に 対位線を つけて、ルールと ひびきを 身につける' : '音名・リズム・音程・音階・調・和音・記号を、楽譜と図で 見て・聴いて・解いて 身につける') + '</p>' +
       '<div class="stats"><div class="stat"><b>' + pass + '<small>/' + list.length + '</small></b><small>合格した単元</small></div><div class="stat"><b>' + GK.fmtN(RW.drillOk) + '</b><small>演習の正解</small></div><div class="stat"><b>' + GK.levelOf(RW.coins).name + '</b><small>段位</small></div></div>' +
       (GK.motivHTML ? GK.motivHTML(tab) : '') +
-      (task ? '<div class="taskbox">📮 <span>課題 <b>' + task.units.filter(function (u) { return GK.prog(u).pass; }).length + '/' + task.units.length + '</b> 合格</span><button type="button" class="btn" data-go="#task">見る</button></div>' : '') +
+      (task ? '<div class="taskbox">📮 <span>課題 <b>' + (GK.taskDone ? GK.taskDone() : 0) + '/' + task.units.length + '</b> 合格</span><button type="button" class="btn" data-go="#task">見る</button></div>' : '') +
       '<div class="acts"><button type="button" class="btn main" data-go="#' + next.id + '">' + (tab === 'theory' ? '' : '📖 授業　') + '▶ ' + (seen ? 'つづき' : 'はじめる') + '：' + esc(next.title) + '</button>' +
       (tab !== 'theory' ? '' : due ? '<button type="button" class="btn warm" data-go="#learn/due">🔁 復習 ' + due + '</button>' : '<button type="button" class="btn" data-go="#learn/diag">🧭 力だめし</button>') +
       '<button type="button" class="btn" data-go="#' + (tab === 'theory' ? 'drill' : 'drill/c/' + tab) + '">💪 演習</button>' + (tab === 'harm' ? '<button type="button" class="btn" data-go="#hlab">✍️ 実践（ソプラノ課題 など）</button>' : tab === 'cp' ? '<button type="button" class="btn" data-go="#cplab">✍️ 実践（対位線を 書く）</button>' : '') +
@@ -316,12 +341,17 @@
     show();
   }
 
-  function practice(u, st) {
-    var R = GK.rng(Math.floor(Math.random() * 1e9));
-    var qs = GK.Q.set([u.id], 10, R, { ramp: true, weak: true });
-    if (GK.mixReview) GK.mixReview(qs, u.id); // 前の単元の問題を 2 問まぜる（わすれにくくなる）
+  function practice(u, st, fresh) {
+    var key = 'x:' + u.id, sv = fresh ? null : GK.runLoad(key), qs;
+    if (fresh) GK.runClear(key);
+    if (sv) { qs = sv.qs; GK.toast('▶ 途中から 再開しました（' + (sv.res.length + 1) + ' 問め）'); }
+    else {
+      var R = GK.rng(Math.floor(Math.random() * 1e9));
+      qs = GK.Q.set([u.id], 10, R, { ramp: true, weak: true });
+      if (GK.mixReview) GK.mixReview(qs, u.id); // 前の単元の問題を 2 問まぜる（わすれにくくなる）
+    }
     GK.runSet(st, {
-      qs: qs, mode: 'prac', onEnd: function (res, n) {
+      qs: qs, mode: 'prac', save: key, resume: sv && sv.res, t0: sv && sv.t0, onEnd: function (res, n) {
         var p = GK.prog(u.id); GK.setProg(u.id, { prac: Math.max(p.prac, n), pracN: (p.pracN || 0) + 1 });
         GK.checkBadges();
         var first = res.filter(function (r) { return !r.q.retry; }).length, rt = res.filter(function (r) { return r.q.retry; }), rok = rt.filter(function (r) { return r.ok; }).length;
@@ -329,31 +359,34 @@
           (rt.length ? '<p class="note">🔁 もう一度の問題：' + rok + ' / ' + rt.length + ' 問 正解' + (rok === rt.length ? '（まちがいを 直せました！）' : '') + '</p>' : '') +
           '<div class="acts"><button type="button" class="btn" id="rv">📖 ' + (res.some(function (r) { return !r.ok; }) ? 'まちがえた問題の解説' : '解説を見る') + '</button><button type="button" class="btn main" id="again">💪 もう 1 セット</button><button type="button" class="btn warm" data-go="#' + u.id + '/t">🏁 確認テストへ</button></div>' +
           '<p class="note">演習の問題は 毎回 ちがいます（数字・音・調が かわる）</p></section>';
-        $('#again').onclick = function () { practice(u, st); };
-        $('#rv').onclick = function () { GK.review(st, res, function () { practice(u, st); }); };
+        $('#again').onclick = function () { practice(u, st, true); };
+        $('#rv').onclick = function () { GK.review(st, res, function () { practice(u, st, true); }); };
       }
     });
   }
 
   function testU(u, st) {
-    var p = GK.prog(u.id);
+    var p = GK.prog(u.id), tkey = 't:' + u.id, sv = GK.runLoad(tkey);
+    if (sv) { run(sv); return; }   // とちゅうの テストは 続きから（やり直して 問題を かえる ことは できない）
     st.innerHTML = '<section class="panel res"><div class="big">🏁 確認テスト</div><p class="msg">' + esc(u.title) + '：' + GK.TEST_N + ' 問・ヒントなし・1 回勝負。<b>' + GK.PASS + ' 問以上で 合格</b></p>' +
       (p.test >= 0 ? '<p class="note">これまでの最高：' + p.test + ' / ' + (p.testN || 5) + (p.pass ? '（合格 ' + esc(p.pass) + '）' : '') + '</p>' : '') +
       '<div class="acts"><button type="button" class="btn main big" id="go">▶ はじめる</button><button type="button" class="btn" data-go="#' + u.id + '/x">💪 先に演習</button></div></section>';
-    $('#go').onclick = run;
+    $('#go').onclick = function () { run(); };
     GK.onKey(function (e) { if (e.key === 'Enter') run(); });
-    function run() {
-      var R = GK.rng(Math.floor(Math.random() * 1e9));
-      var qs = GK.Q.set([u.id], GK.TEST_N, R, { noEar: true, ramp: true });
+    function run(sv) {
+      var qs;
+      if (sv && sv.qs) { qs = sv.qs; GK.toast('▶ とちゅうの テストを 続けます（' + (sv.res.length + 1) + ' 問め）'); }
+      else { var R = GK.rng(Math.floor(Math.random() * 1e9)); qs = GK.Q.set([u.id], GK.TEST_N, R, { noEar: true, ramp: true }); sv = null; runSave0(tkey, qs); }
       GK.runSet(st, {
-        qs: qs, mode: 'test', onEnd: function (res, n) {
+        qs: qs, mode: 'test', save: tkey, resume: sv && sv.res, t0: sv && sv.t0, onEnd: function (res, n, info) {
+          GK.taskNote && GK.taskNote(u.id, n, GK.TEST_N, info);
           var pass = n >= GK.PASS, first = pass && !GK.prog(u.id).pass;
           var pp = GK.prog(u.id); GK.setProg(u.id, { test: pp.testN === GK.TEST_N ? Math.max(pp.test, n) : n, testN: GK.TEST_N }); // 問題数が 5 → 8 に 変わったので、古い 記録は 置きかえる
           if (pass && first) GK.setProg(u.id, { pass: GK.today() });
           if (pass) { GK.earn(first ? 150 : 50); GK.confetti(first ? 80 : 30); GK.fx('fanfare'); }
           st.innerHTML = '<section class="panel res">' + (pass ? '<div class="stampbig">合格</div>' : '') + '<div class="big">' + n + '<small> / ' + GK.TEST_N + '</small></div><p class="msg">' + (pass ? (first ? '🎉 はじめての合格！ +150 コイン' : '合格！ +50 コイン') : 'あと ' + (GK.PASS - n) + ' 問。解説を見て もう一度') + '</p>' +
             '<div class="acts"><button type="button" class="btn" id="rv">📖 ' + (n < GK.TEST_N ? 'まちがえた問題の解説' : '解説を見る') + '</button><button type="button" class="btn ' + (pass ? '' : 'main') + '" id="again">🔁 もう一度（新しい問題）</button>' + (pass ? nextBtn(u) : '<button type="button" class="btn main" data-go="#' + u.id + '/p/0">💡 ポイントを見直す</button>') + '</div></section>';
-          $('#again').onclick = run;
+          $('#again').onclick = function () { run(); };
           $('#rv').onclick = function () { GK.review(st, res, function () { testU(u, st); }); };
         }
       });
@@ -409,19 +442,24 @@
       if (b.id === 'dgo') { start(); return; }
       draw();
     };
-    function start() {
+    function start(fresh) {
+      var dk = 'd:' + GK.courseKey(), sv = fresh === true ? null : GK.runLoad(dk);
+      if (sv && !confirm('とちゅうの 演習が あります（' + (sv.res.length + 1) + ' / ' + sv.qs.length + ' 問め）。続きから やりますか？\n「キャンセル」で 新しく はじめます。')) { GK.runClear(dk); sv = null; }
+      if (sv) { runDrill(sv.qs, dk, sv); return; }
       var R = GK.rng(Math.floor(Math.random() * 1e9)), us = cuIds.slice(), o = { ramp: !DR.st, st: DR.st || null, weak: true };
       if (DR.mode === 'mix') us = DR.us.slice();
       if (DR.mode === 'weak') o.types = wk.slice(0, 8);
       if (DR.mode === 'ear') o.types = Object.keys(GK.Q.T).filter(function (k) { return GK.Q.T[k].ear; });
-      var qs = GK.Q.set(us, DR.n, R, o);
+      runDrill(GK.Q.set(us, DR.n, R, o), dk, null);
+    }
+    function runDrill(qs, dk, sv) {
       var main = $('.main', V); main.innerHTML = '';
       main.style.cssText = 'background:transparent;border:0';
       GK.runSet(main, {
-        qs: qs, mode: 'prac', onEnd: function (res, n) {
+        qs: qs, mode: 'prac', save: dk, resume: sv && sv.res, t0: sv && sv.t0, onEnd: function (res, n) {
           GK.checkBadges();
           main.innerHTML = '<section class="panel res"><div class="big">' + n + '<small> / ' + qs.length + '</small></div><p class="msg">' + (n / qs.length >= 0.9 ? '🎉 すばらしい！' : n / qs.length >= 0.7 ? '👍 よくできました' : 'まちがえた問題は「🔁 苦手」に たまっています') + '</p><div class="acts"><button type="button" class="btn" id="rv">📖 解説を見る</button><button type="button" class="btn main" id="again">💪 もう 1 セット</button><button type="button" class="btn" data-go="#drill">◀ 演習のトップ</button></div></section>';
-          $('#again').onclick = start;
+          $('#again').onclick = function () { start(true); };
           $('#rv').onclick = function () { GK.review(main, res, function () { GK.render(); }); };
         }
       });
@@ -521,54 +559,7 @@
     draw();
   }
 
-  /* =========================================================
-     📮 課題（先生 → 生徒 → 先生）
-     ========================================================= */
-  GK.route(/^task(?:=(.*))?$/, function (m) {
-    if (m[1]) { // 生徒がリンクを開いた
-      var parts = m[1].split('~'), units = parts[0].split('.').filter(function (u) { return GK.UNIT[u]; });
-      if (units.length) GK.store.set('task', { units: units, due: parts[1] || '', msg: parts[2] || '', at: GK.today(), t0: Date.now() });
-      history.replaceState(null, '', '#task'); GK.render(); return;
-    }
-    var task = GK.store.get('task', null), sel = GK.store.get('taskSel', []);
-    V.innerHTML = '<div class="split"><aside class="panel side"><h3>課題</h3><button type="button" class="it" data-tt="me" aria-current="true"><b>📮 今日の課題</b><small>先生から届いた課題</small></button><h3>先生用</h3><button type="button" class="it" data-tt="make"><b>✏️ 課題をつくる</b><small>リンクを送るだけ</small></button></aside><section class="panel main"><div class="mbody" id="kb"></div></section></div>';
-    var body = $('#kb');
-    function me() {
-      if (!task) { body.innerHTML = '<h2 class="ttl">📮 今日の課題</h2><p>まだ課題はありません。先生から届いたリンクを開くと、ここに出ます。</p>'; return; }
-      var done = task.units.filter(function (u) { return GK.prog(u).pass; }).length;
-      body.innerHTML = '<h2 class="ttl">📮 今日の課題 <small style="font-size:14px;color:var(--muted)">' + done + ' / ' + task.units.length + ' 合格' + (task.due ? '・しめきり ' + esc(task.due) : '') + '</small></h2>' + (task.msg ? '<p class="taskbox">💬 ' + esc(task.msg) + '</p>' : '') +
-        '<div class="upick" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">' + task.units.map(function (u, i) {
-          var p = GK.prog(u), nx = !p.pass && task.units.slice(0, i).every(function (v) { return GK.prog(v).pass; });
-          return '<button type="button" data-go="#' + u + (p.seen ? '/t' : '') + '" style="' + (nx ? 'border-color:var(--warm);box-shadow:2px 2px 0 var(--warm)' : '') + '"><i>' + GK.UNIT[u].no + '</i>' + esc(GK.UNIT[u].title) + '<span style="margin-left:auto;font-size:12px">' + (p.seen ? '💡✓' : '💡') + ' ' + (p.pass ? '🏁 ' + p.test + '/5 合格' : p.test >= 0 ? '🏁 ' + p.test + '/5' : '🏁 −') + (nx ? ' ▶ 次' : '') + '</span></button>';
-        }).join('') + '</div>' +
-        '<div class="frow" style="margin-top:auto"><input type="text" id="nm" class="in" placeholder="名前" value="' + esc(S.nick || '') + '" style="border:1px solid var(--line);border-radius:4px;padding:6px 8px;background:var(--bg)"><button type="button" class="btn main" id="send">📤 先生に結果を送る</button><button type="button" class="btn ghost sm" id="clr">課題を消す</button></div>';
-      $('#send').onclick = function () {
-        var nm = $('#nm').value.trim(); if (!nm) { GK.toast('名前を入れてください'); return; }
-        S.nick = nm; GK.saveS();
-        var lines = ['【楽典ラボ 課題の結果】', '名前：' + nm, '合格：' + done + ' / ' + task.units.length, ''].concat(task.units.map(function (u) { var p = GK.prog(u); return (p.pass ? '✅ ' : '⬜ ') + GK.UNIT[u].no + ' ' + GK.UNIT[u].title + '　授業' + (p.seen ? '✓' : '−') + '・演習 ' + (p.prac || 0) + '/10・テスト ' + (p.test >= 0 ? p.test + '/5' : '−') + (p.pass ? '（' + p.pass + ' 合格）' : ''); })).concat(['', '演習の正解 合計：' + RW.drillOk + ' 問', '送った日：' + GK.today()]);
-        share(lines.join('\n'));
-      };
-      $('#clr').onclick = function () { if (confirm('課題を消しますか？（記録は消えません）')) { GK.store.set('task', null); GK.render(); } };
-    }
-    function make() {
-      body.innerHTML = '<h2 class="ttl">✏️ 課題をつくる</h2><p class="note">やってほしい単元をえらぶと リンクができます。LINE やメールで 生徒に送ってください。生徒は「授業 → 演習 → 確認テスト」と進み、結果の文章を送り返せます。</p>' +
-        '<div class="upick">' + GK.UNITS.map(function (u) { return '<button type="button" data-ku="' + u.id + '" aria-pressed="' + (sel.indexOf(u.id) >= 0) + '"><i>' + u.no + '</i>' + esc(u.title) + '</button>'; }).join('') + '</div>' +
-        '<div class="frow"><span>しめきり</span><input type="text" id="due" placeholder="例：5/20（金）" style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;background:var(--bg)"></div>' +
-        '<div class="frow"><span>ひとこと</span><input type="text" id="msg" placeholder="例：テスト前の復習です" style="flex:1;border:1px solid var(--line);border-radius:4px;padding:5px 8px;background:var(--bg)"></div>' +
-        '<div class="frow" style="margin-top:auto"><button type="button" class="btn main" id="mk">🔗 リンクをつくる</button></div>';
-      body.onclick = function (e) {
-        var b = e.target.closest('[data-ku]');
-        if (b) { var i = sel.indexOf(b.dataset.ku); if (i >= 0) sel.splice(i, 1); else sel.push(b.dataset.ku); sel.sort(); GK.store.set('taskSel', sel); b.setAttribute('aria-pressed', i < 0); }
-        if (e.target.closest('#mk')) {
-          if (!sel.length) { GK.toast('単元をえらんでください'); return; }
-          var url = location.origin + location.pathname + '#task=' + sel.join('.') + '~' + encodeURIComponent($('#due').value.trim()) + '~' + encodeURIComponent($('#msg').value.trim());
-          share('【楽典ラボ】課題です。リンクを開いて「授業 → 演習 → 確認テスト」の順にやってください。\n' + url);
-        }
-      };
-    }
-    $$('[data-tt]').forEach(function (b) { b.onclick = function () { $$('[data-tt]').forEach(function (x) { x.setAttribute('aria-current', x === b); }); body.onclick = null; (b.dataset.tt === 'me' ? me : make)(); }; });
-    me();
-  });
+  /* 📮 課題 は js/task.js */
   // 文章を送る（スマホは共有、パソコンはコピー）
   function share(text) {
     if (navigator.share && /iPhone|iPad|Android/i.test(navigator.userAgent)) { navigator.share({ text: text }).catch(function () { }); return; }

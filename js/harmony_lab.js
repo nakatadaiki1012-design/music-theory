@@ -71,7 +71,10 @@
   var unitProgs = function (u) { var nm = UP[u] || (GK.HLAB_UP || {})[u] || []; return H.PROGS.filter(function (p) { return nm.indexOf(p.name) >= 0; }); };
   var sk = function () { return S.unit ? S.mode + '@' + S.unit : S.mode; };
   var STORE = function () { return GK.store.get('hlab', {}); };
-  var S = (function () { var o = STORE(); return { mode: o.mode || (o.type === 'bass' ? 'bass' : o.type === 'free' ? 'free' : 'sop'), lv: o.lv || 1, adv: o.adv || 'voice', kbd: !!o.kbd, snap: o.snap !== false, fk: o.fk, fm: o.fm, fc: o.fc, mv: o.mv, unit: null, ses: {} }; })();
+  var S = (function () { var o = STORE(); return { mode: o.mode || (o.type === 'bass' ? 'bass' : o.type === 'free' ? 'free' : 'sop'), lv: o.lv || 1, adv: o.adv || 'voice', kbd: !!o.kbd, snap: o.snap !== false, fk: o.fk, fm: o.fm, fc: o.fc, mv: o.mv, unit: null, ses: (function () { var x = GK.store.get('hlabSes', {}); return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; })() }; })();   // 書きかけの 課題は 保存して おき、次に 開いても 続きから
+  var sesT = null, doSaveSes = function () { sesT = null; var o = {}; Object.keys(S.ses).forEach(function (k) { var z = S.ses[k]; if (!z || !z.t) return; o[k] = Object.assign({}, z, { undo: (z.undo || []).slice(-10), redo: [] }); }); GK.store.set('hlabSes', o); };
+  var saveSes = function () { clearTimeout(sesT); sesT = setTimeout(doSaveSes, 150); };
+  window.addEventListener('pagehide', function () { if (sesT) { clearTimeout(sesT); doSaveSes(); } });   // とじる 直前にも 保存
   var save = function () { GK.store.set('hlab', { mode: S.mode, lv: S.lv, adv: S.adv, kbd: S.kbd, snap: S.snap, fk: S.fk, fm: S.fm, fc: S.fc, mv: S.mv }); };
   var stat = function () { return GK.store.get('hlabStat', { clears: 0, perfect: 0 }); };
 
@@ -343,6 +346,7 @@
 
     function draw() {
       var t = Z.t, vs = Z.show && t.model ? t.model : Z.v, iss = make ? [] : check(t, vs);
+      saveSes();
       bar(); aim(); stepper(iss); staff(vs, iss); kbd(); focus(vs, iss); scoreCard(iss); rules(iss); modelBox();
     }
     Z.draw = draw;

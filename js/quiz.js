@@ -1321,7 +1321,17 @@
       if (r2 && q.ch.indexOf(r2) < 0) q.ch[q.a] = r2;
     }
   }
+  // 問題は 1 問ずつ 自分の 種（seed）から 作る：q.re を 保存すれば あとで 同じ 問題を 作りなおせる（途中から 再開）
   GK.Q.make = function (id, R, st) {
+    var sd = Math.floor(R() * 2147483646) + 1, w = !!GK.Q.useWeak, q = make0(id, GK.rng(sd), st);
+    q.re = { id: id, sd: sd, st: st || T[id].st, w: w ? 1 : 0 };
+    return q;
+  };
+  GK.Q.remake = function (re) {
+    var w0 = GK.Q.useWeak; GK.Q.useWeak = !!re.w;
+    try { var q = make0(re.id, GK.rng(re.sd), re.st); q.re = { id: re.id, sd: re.sd, st: re.st, w: re.w }; return q; } finally { GK.Q.useWeak = w0; }
+  };
+  function make0(id, R, st) {
     var t = T[id], s = st || t.st;
     var q = t.gen(R, s);
     q.t = id; q.u = t.u; q.st = Math.max(t.st, Math.min(3, s)); q.ear = !!(t.ear || q.ear);
@@ -1329,7 +1339,7 @@
     // 楽語は 解説に 語源（いちばんの 覚え方）が 入るので 覚え方の 一言は 省く
     if (!q.tip && TIPS[id] && !(q.term && GK.termByName(q.term) && GK.termByName(q.term).nu)) q.tip = TIPS[id];
     return q;
-  };
+  }
   // 同じ問題（問題文と答えが同じ）が 続けて出ないように 作り直す。seen：これまでに出した問題
   GK.Q.sig = function (q) { var c = q.ch[q.a]; return q.t + '|' + q.q + '|' + (c && c.fig ? JSON.stringify(c.k) : c) + '|' + (q.fig ? JSON.stringify(q.fig) : '') + '|' + (q.ear && q.exFig ? JSON.stringify(q.exFig) : ''); };
   GK.Q.fresh = function (id, R, st, seen) {

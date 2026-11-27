@@ -428,6 +428,7 @@
 
   /* =================== 対位法の 実践（第1類〜第4類・長調／短調） =================== */
   var S = Object.assign({ above: true, lv: 1, sp: 1, minor: false }, GK.store.get('cplab', {}));
+  (function () { var t = GK.store.get('cplabT', null); if (t && Array.isArray(t.cf) && Array.isArray(t.cp) && Array.isArray(t.model) && t.cp.length === t.model.length) S.t = t; })();   // 書きかけの 課題（次に 開いても 続きから）
   var saveS = function () { GK.store.set('cplab', { above: S.above, lv: S.lv, sp: S.sp, minor: S.minor }); };
   var SPS = [[1, '第1類', '1対1'], [2, '第2類', '2対1'], [3, '第3類', '4対1'], [4, '第4類', '掛留'], [5, '第5類', 'まぜる']];
   // 実践の 記録：類ごとに「上・長／下・長／上・短／下・短」の ★（ヒント 0 回 ＝ ★3、3 回まで ＝ ★2、それ以上 ＝ ★1）
@@ -610,6 +611,7 @@
       $('#cRes', body).innerHTML = res;
       $('#cModel', body).textContent = t.show ? '✏️ 自分のに もどる' : '📖 お手本と 解説';
       side();
+      try { GK.store.set('cplabT', t); } catch (e) { }
     }
     // 左の 欄：記録（類 × 上下・長短）と よく まちがえる ルール
     function side() {
