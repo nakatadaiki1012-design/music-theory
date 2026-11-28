@@ -519,19 +519,50 @@ window.GK = window.GK || {};
   };
 
   /* =========================================================
-     音（ピアノに近い音を その場で作る）
+     音（ピアノの 録音を 鳴らす。読みこめない ときは 合成音）
      ========================================================= */
-  var AC = null, master = null;
+  var AC = null, master = null, SMP = {}, SMPK = [], smpState = 0;
+  // ピアノの 録音（短3度ごと 25 音。snd/ に 入っている）。読みこめる までは 合成音で 鳴らす
+  var SMP_NAMES = (function () { var r = [['A1', 33]]; for (var o = 2; o <= 7; o++) [['C', 0], ['Ds', 3], ['Fs', 6], ['A', 9]].forEach(function (n) { r.push([n[0] + o, 12 * (o + 1) + n[1]]); }); return r; })();
+  function loadSamples() {
+    if (smpState || !window.fetch) return; smpState = 1;
+    var left = SMP_NAMES.length;
+    SMP_NAMES.forEach(function (n) {
+      fetch('snd/' + n[0] + '.mp3').then(function (r) { if (!r.ok) throw new Error('x'); return r.arrayBuffer(); }).then(function (ab) {
+        return new Promise(function (res, rej) { AC.decodeAudioData(ab, res, rej); });
+      }).then(function (buf) { SMP[n[1]] = buf; SMPK.push(n[1]); SMPK.sort(function (a, b) { return a - b; }); }).catch(function () { }).then(function () { if (--left === 0) smpState = 2; });
+    });
+  }
   M.audio = function () {
     if (!AC) {
       var C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
       AC = new C(); master = AC.createGain(); master.gain.value = 0.5;
       var comp = AC.createDynamicsCompressor(); master.connect(comp); comp.connect(AC.destination);
+      // 部屋の ひびき（うすく）：短い 残響を その場で 作る
+      try {
+        var len = Math.floor(AC.sampleRate * 1.4), ir = AC.createBuffer(2, len, AC.sampleRate);
+        for (var ch = 0; ch < 2; ch++) { var d = ir.getChannelData(ch); for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+        var cv = AC.createConvolver(), wet = AC.createGain(); cv.buffer = ir; wet.gain.value = 0.13; master.connect(cv); cv.connect(wet); wet.connect(comp);
+      } catch (e) { }
+      loadSamples();
     }
     if (AC.state === 'suspended') AC.resume();
     return AC;
   };
+  M.samplesReady = function () { return SMPK.length >= 20; };
+  // 1 音。録音が あれば それを 使い（近い 録音の 高さを 少し 変える）、なければ 合成
   function tone(midi, t, dur, vol) {
+    vol *= 0.9 + Math.random() * 0.2;                                   // 強さを 少し ゆらす（機械的に そろえない）
+    if (SMPK.length) {
+      var best = SMPK[0]; SMPK.forEach(function (k) { if (Math.abs(k - midi) < Math.abs(best - midi)) best = k; });
+      if (Math.abs(best - midi) <= 4) {
+        var src = AC.createBufferSource(), g2 = AC.createGain(), end = t + Math.max(0.2, dur);
+        src.buffer = SMP[best]; src.playbackRate.value = Math.pow(2, (midi - best) / 12);
+        g2.gain.setValueAtTime(vol * 1.7, t); g2.gain.setValueAtTime(vol * 1.7, end); g2.gain.exponentialRampToValueAtTime(0.0001, end + 0.32);   // 指を はなすと 音が とまる（ダンパー）
+        src.connect(g2); g2.connect(master); src.start(t, 0.022); src.stop(end + 0.4);
+        return;
+      }
+    }
     var f = 440 * Math.pow(2, (midi - 69) / 12);
     var g = AC.createGain(), lp = AC.createBiquadFilter();
     lp.type = 'lowpass'; lp.frequency.setValueAtTime(Math.min(9000, f * 9), t); lp.frequency.exponentialRampToValueAtTime(Math.max(400, f * 2.2), t + dur);
@@ -544,13 +575,21 @@ window.GK = window.GK || {};
       gg.gain.value = h[1]; o.connect(gg); gg.connect(g); o.start(t); o.stop(t + dur + 0.7);
     });
   }
+  // 効果音用：ピアノの 録音で 短い 音型を 鳴らす（[[midi, 何秒後, 長さ], …]）。録音が まだなら false
+  M.sfx = function (list, vol) {
+    var ac = M.audio(); if (!ac || !M.samplesReady()) return false;
+    var t = ac.currentTime + 0.01; list.forEach(function (x) { tone(x[0], t + x[1], x[2], vol || 0.22); });
+    return true;
+  };
   // seq: [[ 'C4' | ['C4','E4'], 拍 ], ...]  bpm
   M.play = function (seq, bpm) {
     var ac = M.audio(); if (!ac) return 0;
     var t = ac.currentTime + 0.05, beat = 60 / (bpm || 92), tot = 0;
     seq.forEach(function (s) {
       var ks = s[0] == null ? [] : asArr(s[0]), d = (s[1] || 1) * beat;
-      ks.forEach(function (k) { tone(typeof k === 'number' ? k : M.midi(k), t, Math.max(0.25, d * 0.95), 0.32 / Math.sqrt(ks.length || 1)); });
+      // 和音は 下の 音から ほんの 少し ずらして 鳴らす（人が ひく ときの 自然な ずれ）
+      var ms = ks.map(function (k) { return typeof k === 'number' ? k : M.midi(k); }).sort(function (a, b) { return a - b; });
+      ms.forEach(function (m, q) { tone(m, t + q * 0.007 + Math.random() * 0.004, Math.max(0.25, d * 0.95), 0.32 / Math.sqrt(ms.length || 1)); });
       t += d; tot += d;
     });
     return tot;

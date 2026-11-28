@@ -184,6 +184,8 @@
   };
 
   /* ---------- 効果音（その場で作る） ---------- */
+  // はじめて 画面に さわった ときに 音の 準備（ピアノの 録音の 読みこみ）を 始める
+  document.addEventListener('pointerdown', function pre() { document.removeEventListener('pointerdown', pre, true); try { M.audio(); } catch (e) { } }, true);
   GK.fx = function (kind) {
     if (!S.sound) return;
     var ac = M.audio(); if (!ac) return;
@@ -194,6 +196,9 @@
       g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(v || 0.12, t + at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + at + d);
       o.connect(g); g.connect(ac.destination); o.start(t + at); o.stop(t + at + d + 0.05);
     }
+    // ピアノの 録音が あれば、電子音の かわりに ピアノで 鳴らす
+    var P = { ok: [[[84, 0, 0.3], [88, 0.08, 0.5]], 0.2], ng: [[[52, 0, 0.35], [51, 0.11, 0.5]], 0.2], combo: [[[83, 0, 0.2], [86, 0.07, 0.2], [91, 0.14, 0.5]], 0.2], fanfare: [[[60, 0, 0.5], [64, 0.1, 0.5], [67, 0.2, 0.5], [72, 0.32, 1.2], [76, 0.32, 1.2]], 0.24], count: [[[79, 0, 0.2]], 0.2], go: [[[84, 0, 0.6], [91, 0, 0.6]], 0.2] }[kind];
+    if (P && M.sfx && M.sfx(P[0], P[1])) return;
     if (kind === 'tap') beep(660, 0, 0.06, 'triangle', 0.06);
     else if (kind === 'ok') { beep(880, 0, 0.12, 'triangle'); beep(1320, 0.07, 0.18, 'triangle'); }
     else if (kind === 'ng') { beep(220, 0, 0.18, 'square', 0.06); beep(196, 0.1, 0.22, 'square', 0.06); }
