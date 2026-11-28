@@ -158,10 +158,13 @@ function serve() {
       const t = GK.store.get('task'), txt = GK.task.reportText(t, 'テスト');
       const ok = GK.task.verify(txt).ok, ng1 = GK.task.verify(txt.replace('テスト 7/8', 'テスト 8/8')).ok;
       t.res.u01[0].n = 8; const ng2 = GK.task.verify(GK.task.reportText(t, 'テスト')).ok;
-      localStorage.removeItem('gk:task'); localStorage.removeItem('gk:myTasks');
-      return { ok, ng1, ng2 };
+      const t3 = GK.store.get('task'); return GK.task.reportImage(t3, 'テスト').then(r => r.blob.arrayBuffer()).then(ab => {
+        const raw = GK.task.pngGet(ab, 'gkdata'), v = raw ? GK.task.verifyData(GK.task.b64d(raw)) : { ok: false };
+        localStorage.removeItem('gk:task'); localStorage.removeItem('gk:myTasks');
+        return { ok, ng1, ng2, img: v.ok };
+      });
     });
-    out(r.ok && !r.ng1 && !r.ng2, '課題の 不正防止（そのままは ✅・文章の 書きかえ と 記録の 書きかえは ⚠）' + (r.ok && !r.ng1 && !r.ng2 ? '' : ' ' + JSON.stringify(r)));
+    out(r.ok && !r.ng1 && !r.ng2 && r.img, '課題の 不正防止（そのままは ✅・文章の 書きかえ と 記録の 書きかえは ⚠・結果の 画像から データを 読める）' + (r.ok && !r.ng1 && !r.ng2 && r.img ? '' : ' ' + JSON.stringify(r)));
   }
 
   out(!pageErr.length, 'ページの エラー なし' + (pageErr.length ? '\n   ' + pageErr.slice(0, 5).join('\n   ') : ''));

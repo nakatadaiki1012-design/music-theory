@@ -53,15 +53,18 @@
   // データベースへ（先生が 一覧で 見られる）。失敗しても 文章で 送れるので だまって 終える
   function push(t) {
     if (!GK.dbBase || !GK.dbBase() || !t.tid) return;
-    var body = { name: S.nick || '', dev: dev(), at: { '.sv': 'timestamp' }, units: {} };
+    var body = { name: S.nick || '', dev: dev(), at: { '.sv': 'timestamp' }, code: code8(JSON.stringify(dataOf(t, S.nick || ''))), units: {} };
     t.units.forEach(function (u) { var s = summary(t, u); body.units[u] = { best: s.best, of: s.of, tries: s.tries, pass: s.pass || 0, sec: s.last ? s.last.sec : 0 }; });
     GK.api('PUT', 'rooms/k' + t.tid + '/r/' + dev(), body).catch(function () { });
   }
   // 送る 文章（人が 読む 部分 ＋ 確認コード ＋ データ）
-  function reportText(t, nm) {
+  function dataOf(t, nm) {
     var data = { v: 1, tid: t.tid, name: nm, dev: dev(), got: t.at0 || 0, units: t.units, res: {} };
     t.units.forEach(function (u) { data.res[u] = ((t.res || {})[u] || []).map(function (r) { return [r.n, r.of, r.at, r.sec, r.h]; }); });
-    var js = JSON.stringify(data), done = t.units.filter(function (u) { return summary(t, u).pass; }).length;
+    return data;
+  }
+  function reportText(t, nm) {
+    var data = dataOf(t, nm), js = JSON.stringify(data), done = t.units.filter(function (u) { return summary(t, u).pass; }).length;
     var lines = ['【楽典ラボ 課題の結果】', '名前：' + nm, '課題ID：' + t.tid, '合格：' + done + ' / ' + t.units.length, ''].concat(humanLines(data));
     return lines.concat(['', '確認コード：' + code8(js), 'データ：' + b64e(js), '（先生は 楽典ラボの「📮 課題 → 結果を 確かめる」に この 文章を はりつけて 確かめられます）']).join('\n');
   }
@@ -77,9 +80,20 @@
     var cm = /確認コード[：:]\s*([0-9A-F]{4}-[0-9A-F]{4})/.exec(text), dm = /データ[：:]\s*([A-Za-z0-9+/=]+)/.exec(text);
     if (!cm || !dm) return { ok: false, msg: '「確認コード」か「データ」の 行が 見つかりません（文章を ぜんぶ はりつけて ください）。' };
     var js; try { js = b64d(dm[1]); } catch (e) { return { ok: false, msg: 'データが こわれて います（書きかえ または はりつけ ミス）。' }; }
+    var r = verifyData(js); if (!r.d) return r;
+    var d = r.d, warn = r.warn, ok = r.ok;
+    if (code8(js) !== cm[1]) { ok = false; warn.unshift('確認コードが データと 合いません（数字や 名前が 書きかえられて います）。'); }
+    // 人が 読む 部分も データと 同じか
+    var hl = r.lines, diff = hl.filter(function (l) { return text.indexOf(l) < 0; });
+    if (diff.length) { ok = false; warn.push('文章の 結果の 行が データと ちがいます（書きかえ）：' + diff.map(function (l) { return l.slice(0, 30); }).join(' / ')); }
+    if (text.indexOf('名前：' + d.name) < 0) { ok = false; warn.push('名前が データと ちがいます（データの 名前：' + d.name + '）。'); }
+    return { ok: ok, d: d, warn: warn, lines: hl, code: r.code };
+  }
+  // データ（JSON の 文字）だけを 確かめる：記録の 印・課題との 照合
+  function verifyData(js) {
     var d; try { d = JSON.parse(js); } catch (e) { return { ok: false, msg: 'データが こわれて います。' }; }
+    if (!d || !Array.isArray(d.units) || !d.res) return { ok: false, msg: 'データが こわれて います。' };
     var warn = [], ok = true;
-    if (code8(js) !== cm[1]) { ok = false; warn.push('確認コードが データと 合いません（数字や 名前が 書きかえられて います）。'); }
     var t = { tid: d.tid, dev: d.dev };
     (d.units || []).forEach(function (u) {
       var list = (d.res[u] || []).map(function (r) { return { n: r[0], of: r[1], at: r[2], sec: r[3], h: r[4] }; });
@@ -92,11 +106,59 @@
       if (JSON.stringify(mine.units) !== JSON.stringify(d.units)) { ok = false; warn.push('課題の 単元が 作った ときと ちがいます。'); }
       (d.units || []).forEach(function (u) { (d.res[u] || []).forEach(function (r) { if (r[2] < mine.at - 60000) { ok = false; warn.push((GK.UNIT[u] || {}).no + '：課題を 作る 前の 日時の 記録が あります。'); } }); });
     }
-    // 人が 読む 部分も データと 同じか
-    var hl = humanLines(d), diff = hl.filter(function (l) { return text.indexOf(l) < 0; });
-    if (diff.length) { ok = false; warn.push('文章の 結果の 行が データと ちがいます（書きかえ）：' + diff.map(function (l) { return l.slice(0, 30); }).join(' / ')); }
-    if (text.indexOf('名前：' + d.name) < 0) { ok = false; warn.push('名前が データと ちがいます（データの 名前：' + d.name + '）。'); }
-    return { ok: ok, d: d, warn: warn, lines: hl };
+    return { ok: ok, d: d, warn: warn, lines: humanLines(d), code: code8(js) };
+  }
+
+  /* ---------- 結果の 画像（PNG）----------
+     見た目：名前・課題ID・単元ごとの 結果・確認コード。ファイルの 中（tEXt）にも データを 入れるので、
+     先生は 画像を えらぶだけで 確かめられる（LINE などで 画質を 落として 送ると 中の データは 消える → 確認コードを 一覧と 見くらべる） */
+  var CRCT = null;
+  function crc32(u8) { if (!CRCT) { CRCT = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; CRCT[n] = c >>> 0; } } var x = 0xffffffff; for (var i = 0; i < u8.length; i++) x = CRCT[(x ^ u8[i]) & 255] ^ (x >>> 8); return (x ^ 0xffffffff) >>> 0; }
+  function pngPut(buf, key, text) {   // IHDR の すぐ あとに tEXt を 入れる
+    var src = new Uint8Array(buf), body = new Uint8Array(4 + key.length + 1 + text.length), i;
+    body[0] = 116; body[1] = 69; body[2] = 88; body[3] = 116;
+    for (i = 0; i < key.length; i++) body[4 + i] = key.charCodeAt(i);
+    for (i = 0; i < text.length; i++) body[5 + key.length + i] = text.charCodeAt(i);
+    var len = body.length - 4, crc = crc32(body), out = new Uint8Array(src.length + 12 + len), dv = new DataView(out.buffer);
+    out.set(src.subarray(0, 33), 0); dv.setUint32(33, len); out.set(body, 37); dv.setUint32(37 + body.length, crc); out.set(src.subarray(33), 41 + body.length);
+    return out;
+  }
+  function pngGet(buf, key) {
+    var u = new Uint8Array(buf), dv = new DataView(buf), p = 8;
+    if (u.length < 16 || u[0] !== 137 || u[1] !== 80) return null;
+    while (p + 12 <= u.length) {
+      var len = dv.getUint32(p), type = String.fromCharCode(u[p + 4], u[p + 5], u[p + 6], u[p + 7]);
+      if (type === 'tEXt') { var s2 = ''; for (var i = 0; i < len; i++) s2 += String.fromCharCode(u[p + 8 + i]); var z = s2.indexOf('\0'); if (s2.slice(0, z) === key) return s2.slice(z + 1); }
+      if (type === 'IEND') break; p += 12 + len;
+    }
+    return null;
+  }
+  function reportImage(t, nm) {
+    var data = dataOf(t, nm), js = JSON.stringify(data), code = code8(js), n = t.units.length, done = t.units.filter(function (u) { return summary(t, u).pass; }).length;
+    var W = 1080, rowH = 92, H = 470 + n * rowH + 250, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var c = cv.getContext('2d'), F = '"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif';
+    var txt = function (s2, x, y, size, col, bold, align) { c.font = (bold ? '700 ' : '500 ') + size + 'px ' + F; c.fillStyle = col || '#22262a'; c.textAlign = align || 'left'; c.fillText(s2, x, y); };
+    var fit = function (s2, max, size, bold) { c.font = (bold ? '700 ' : '500 ') + size + 'px ' + F; if (c.measureText(s2).width <= max) return s2; while (s2.length > 2 && c.measureText(s2 + '…').width > max) s2 = s2.slice(0, -1); return s2 + '…'; };
+    c.fillStyle = '#faf7ef'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = '#e4dccb'; c.lineWidth = 1; for (var gx = 0; gx <= W; gx += 36) { c.beginPath(); c.moveTo(gx, 0); c.lineTo(gx, H); c.stroke(); } for (var gy = 0; gy <= H; gy += 36) { c.beginPath(); c.moveTo(0, gy); c.lineTo(W, gy); c.stroke(); }
+    c.fillStyle = '#22262a'; c.fillRect(0, 0, W, 132); txt('楽典ラボ　課題の 結果', 54, 84, 46, '#fff', true); txt(fmtT(Date.now()), W - 54, 84, 30, '#d9d3c4', false, 'right');
+    txt('名前', 54, 210, 28, '#7a7568'); txt(fit(nm, 620, 58, true), 54, 280, 58, '#22262a', true);
+    txt('課題ID', W - 54, 210, 28, '#7a7568', false, 'right'); txt(t.tid, W - 54, 276, 46, '#22262a', true, 'right');
+    c.fillStyle = done === n ? '#2e7d5b' : '#c0562f'; c.fillRect(54, 320, W - 108, 100); txt('合格　' + done + ' / ' + n, W / 2, 390, 56, '#fff', true, 'center');
+    t.units.forEach(function (u, i) {
+      var y = 470 + i * rowH, s3 = summary(t, u), U = GK.UNIT[u] || { no: u, title: '' };
+      c.fillStyle = '#fff'; c.fillRect(54, y, W - 108, rowH - 12); c.strokeStyle = '#22262a'; c.lineWidth = 2; c.strokeRect(54, y, W - 108, rowH - 12);
+      c.fillStyle = s3.pass ? '#2e7d5b' : '#b9b2a2'; c.fillRect(54, y, 120, rowH - 12); txt(s3.pass ? '合格' : s3.tries ? '未合格' : 'まだ', 114, y + 52, s3.pass ? 34 : 28, '#fff', true, 'center');
+      txt(fit(CN(u) + ' ' + U.no + '　' + U.title, 500, 32, true), 196, y + 38, 32, '#22262a', true);
+      txt(s3.tries ? 'テスト ' + s3.tries + ' 回' + (s3.pass ? '・' + fmtT(s3.pass) + ' に 合格' : '') : 'テストは まだ 受けて いません', 196, y + 68, 22, '#7a7568');
+      if (s3.tries) txt(s3.best + ' / ' + s3.of, W - 78, y + 56, 46, '#22262a', true, 'right');
+    });
+    var fy = 470 + n * rowH + 30;
+    c.fillStyle = '#fff'; c.fillRect(54, fy, W - 108, 130); c.strokeStyle = '#c0562f'; c.lineWidth = 4; c.strokeRect(54, fy, W - 108, 130);
+    txt('確認コード', 84, fy + 78, 32, '#7a7568', true); txt(code, W - 84, fy + 90, 72, '#c0562f', true, 'right');
+    txt('この 画像は 楽典ラボが 自動で 作りました。', W / 2, fy + 172, 22, '#7a7568', false, 'center');
+    txt('先生は「課題 → 結果を 見る・確かめる」で 確認コードを 照合できます。', W / 2, fy + 206, 22, '#7a7568', false, 'center');
+    return new Promise(function (res) { cv.toBlob(function (bl) { bl.arrayBuffer().then(function (ab) { res({ blob: new Blob([pngPut(ab, 'gkdata', b64e(js))], { type: 'image/png' }), code: code, name: 'kadai-' + t.tid + '-' + nm.replace(/[^\w\u3040-\u30ff\u4e00-\u9fff]/g, '') + '.png' }); }); }, 'image/png'); });
   }
 
   /* ---------- 画面 ---------- */
@@ -124,11 +186,20 @@
           var p = GK.prog(u), s = summary(task, u), nx = !s.pass && task.units.slice(0, i).every(function (v) { return summary(task, v).pass; });
           return '<button type="button" data-go="#' + u + (p.seen ? '/t' : '') + '" style="' + (nx ? 'border-color:var(--warm);box-shadow:2px 2px 0 var(--warm)' : '') + '"><i>' + GK.UNIT[u].no + '</i>' + esc(GK.UNIT[u].title) + '<span style="margin-left:auto;font-size:12px">' + (p.seen ? '💡✓' : '💡') + ' ' + (s.pass ? '🏁 ' + s.best + '/' + s.of + ' 合格' : s.tries ? '🏁 ' + s.best + '/' + s.of : '🏁 まだ') + '</span></button>';
         }).join('') + '</div>' +
-        '<div class="frow" style="margin-top:auto"><input type="text" id="nm" class="in" placeholder="名前" value="' + esc(S.nick || '') + '" style="border:1px solid var(--line);border-radius:4px;padding:6px 8px;background:var(--bg)"><button type="button" class="btn main" id="send">📤 先生に結果を送る</button><button type="button" class="btn ghost sm" id="clr">課題を消す</button></div>';
+        '<div class="frow" style="margin-top:auto"><input type="text" id="nm" class="in" placeholder="名前" value="' + esc(S.nick || '') + '" style="border:1px solid var(--line);border-radius:4px;padding:6px 8px;background:var(--bg)"><button type="button" class="btn main" id="simg">🖼 結果の 画像を 保存</button><button type="button" class="btn" id="send">📤 文章で 送る</button><button type="button" class="btn ghost sm" id="clr">課題を消す</button></div>';
       $('#send').onclick = function () {
         var nm = $('#nm').value.trim(); if (!nm) { GK.toast('名前を入れてください'); return; }
         S.nick = nm; GK.saveS(); push(task);
         GK.share(reportText(task, nm));
+      };
+      $('#simg').onclick = function () {
+        var nm = $('#nm').value.trim(); if (!nm) { GK.toast('名前を入れてください'); return; }
+        S.nick = nm; GK.saveS(); push(task);
+        reportImage(task, nm).then(function (r) {
+          var file = null; try { file = new File([r.blob], r.name, { type: 'image/png' }); } catch (e) { }
+          var url = URL.createObjectURL(r.blob);
+          GK.openDlg('<h3>🖼 結果の 画像<button type="button" class="btn ghost sm x" data-d="close">とじる</button></h3><p class="note">この 画像を 保存して、先生に 提出して ください（確認コード：<b>' + r.code + '</b>）。</p><img src="' + url + '" alt="課題の 結果" style="width:100%;max-height:52vh;object-fit:contain;border:1px solid var(--line);border-radius:6px"><div class="frow" style="margin-top:8px"><a class="btn main" href="' + url + '" download="' + esc(r.name) + '">⬇ 画像を 保存</a>' + (file && navigator.canShare && navigator.canShare({ files: [file] }) ? '<button type="button" class="btn" data-d="shr">📤 そのまま 送る</button>' : '') + '</div><p class="note">スマホで 保存できない ときは、画像を 長押しして「写真に 保存」を えらんで ください。</p>', function (v) { if (v === 'shr') navigator.share({ files: [file] }).catch(function () { }); });
+        });
       };
       $('#clr').onclick = function () { if (confirm('課題を消しますか？（記録は消えません）')) { GK.store.set('task', null); GK.render(); } };
     }
@@ -158,8 +229,23 @@
       var my = GK.store.get('myTasks', []);
       body.innerHTML = '<h2 class="ttl">📊 結果を 見る・確かめる</h2>' +
         (my.length ? '<div class="frow"><span>課題</span><select id="tsel" style="flex:1;padding:5px">' + my.map(function (x, i) { return '<option value="' + i + '">' + esc(x.tid) + '｜' + fmtT(x.at) + '｜' + x.units.map(function (u) { return (GK.UNIT[u] || {}).no; }).join('・') + (x.due ? '｜しめきり ' + esc(x.due) : '') + '</option>'; }).join('') + '</select><button type="button" class="btn sm" id="tload">🔄 とどいた 結果</button></div><div id="tres" class="note">「とどいた 結果」で、生徒の アプリから 自動で とどいた 結果を 表示します。</div>' : '<p class="note">この 端末で 作った 課題は まだ ありません（「✏️ 課題をつくる」で 作ると、ここで 結果を 見られます）。</p>') +
+        '<h3 style="margin:6px 0 0">🖼 送られた 画像を 確かめる</h3><p class="note">生徒から 届いた 結果の 画像（そのままの ファイル）を えらぶと、中の データを 読んで 確かめます。画像に 書かれた 確認コードと、下に 出る コードが 同じか 見て ください。</p>' +
+        '<div class="frow"><input type="file" id="vimg" accept="image/png,image/*"></div><div id="iout"></div>' +
         '<h3 style="margin:6px 0 0">📋 送られた 文章を 確かめる</h3><p class="note">生徒から LINE などで 届いた 結果の 文章を ぜんぶ はりつけて ください。数字や 名前が 書きかえられて いないか、課題より 前の 記録が まざって いないか を 調べます。</p>' +
         '<textarea id="vtxt" rows="6" style="width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;background:var(--bg);font:inherit"></textarea><div class="frow"><button type="button" class="btn main" id="vgo">🔍 確かめる</button></div><div id="vout"></div>';
+      var showV = function (el, r, pre) {
+        el.innerHTML = (r.ok ? '<div class="hok">✅ 書きかえは 見つかりませんでした' + (r.d ? '（' + esc(r.d.name) + '・課題ID ' + esc(r.d.tid) + '）' : '') + '</div>' : '<div class="hng">⚠ ' + (r.msg || '書きかえの あとが あります') + '</div>') + (pre || '') +
+          (r.warn || []).map(function (w) { return '<p class="hi ng">・' + esc(w) + '</p>'; }).join('') + (r.lines ? '<p class="note" style="margin-top:6px">データから 読みとった 結果：</p>' + r.lines.map(function (l) { return '<p class="hi">' + esc(l) + '</p>'; }).join('') : '');
+      };
+      var vi = $('#vimg'); if (vi) vi.onchange = function () {
+        var f = vi.files[0], out = $('#iout'); if (!f) return;
+        f.arrayBuffer().then(function (ab) {
+          var raw = pngGet(ab, 'gkdata'), js = null; try { js = raw && b64d(raw); } catch (e) { }
+          if (!js) { out.innerHTML = '<div class="hng">⚠ この 画像には 確かめる ための データが 入って いません</div><p class="hi">LINE などで 送ると 画質が 落とされて データが 消える ことが あります。その ときは、画像に 書かれた <b>確認コード</b>が 上の「とどいた 結果」の 一覧の コードと 同じか 見くらべて ください。（スクリーンショットや 自分で 作った 画像でも この 表示に なります）</p>'; return; }
+          var r = verifyData(js);
+          showV(out, r, r.d ? '<p class="hi">この 画像に 書かれて いる はずの 確認コード：<b style="font-size:18px">' + r.code + '</b>（名前：' + esc(r.d.name) + '）　※ 画像の 文字と ちがえば、画像が 書きかえられて います。</p>' : '');
+        });
+      };
       body.onclick = function (e) {
         if (e.target.closest('#vgo')) {
           var r = verify($('#vtxt').value);
@@ -171,9 +257,9 @@
           GK.api('GET', 'rooms/k' + x.tid + '/r').then(function (d) {
             var rows = d ? Object.keys(d).map(function (k) { return d[k]; }) : [];
             if (!rows.length) { out.innerHTML = 'まだ 結果は とどいて いません。'; return; }
-            out.innerHTML = '<div style="overflow-x:auto"><table class="cprec" style="font-size:13px"><tr><th>名前</th>' + x.units.map(function (u) { return '<th>' + (GK.UNIT[u] || {}).no + '</th>'; }).join('') + '<th>更新</th></tr>' +
+            out.innerHTML = '<div style="overflow-x:auto"><table class="cprec" style="font-size:13px"><tr><th>名前</th>' + x.units.map(function (u) { return '<th>' + (GK.UNIT[u] || {}).no + '</th>'; }).join('') + '<th>確認コード</th><th>更新</th></tr>' +
               rows.sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ja'); }).map(function (r) {
-                return '<tr><td>' + esc(r.name || '（名前なし）') + '</td>' + x.units.map(function (u) { var s = (r.units || {})[u]; return '<td>' + (!s || !s.tries ? '・' : (s.pass ? '✅' : '') + s.best + '/' + s.of + '<br><small>' + s.tries + '回' + (s.sec && s.sec < s.of * 4 ? '・⚠短' : '') + '</small>') + '</td>'; }).join('') + '<td><small>' + (r.at ? fmtT(r.at) : '') + '</small></td></tr>';
+                return '<tr><td>' + esc(r.name || '（名前なし）') + '</td>' + x.units.map(function (u) { var s = (r.units || {})[u]; return '<td>' + (!s || !s.tries ? '・' : (s.pass ? '✅' : '') + s.best + '/' + s.of + '<br><small>' + s.tries + '回' + (s.sec && s.sec < s.of * 4 ? '・⚠短' : '') + '</small>') + '</td>'; }).join('') + '<td><b>' + esc(r.code || '') + '</b></td><td><small>' + (r.at ? fmtT(r.at) : '') + '</small></td></tr>';
               }).join('') + '</table></div><p class="note">✅ 合格（' + GK.PASS + ' / ' + GK.TEST_N + ' 以上）・数字 ＝ 最高点・回 ＝ テストの 回数・⚠短 ＝ とても 短い 時間で 答えた</p>';
           }, function (er) { out.textContent = '読みこめませんでした（' + er.message + '）。インターネットの 接続を 確かめて ください。'; });
         }
@@ -183,5 +269,5 @@
     me();
   });
   GK.taskDone = function () { var t = getTask(); return t ? t.units.filter(function (u) { return summary(t, u).pass; }).length : 0; };
-  GK.task = { verify: verify, reportText: reportText, code8: code8, h53: h53 };
+  GK.task = { verifyData: verifyData, reportImage: reportImage, pngGet: pngGet, b64d: b64d, verify: verify, reportText: reportText, code8: code8, h53: h53 };
 })();
