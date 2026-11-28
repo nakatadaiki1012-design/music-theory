@@ -237,6 +237,7 @@ body[data-course="cp"] { --warm: #2c8a5c; --warm-soft: rgba(44, 138, 92, .15); }
 }
 /* わかりやすさ */
 .tile.nextu { border-color: var(--warm) !important; box-shadow: 0 0 0 2px var(--warm), 3px 3px 0 var(--warm) !important; position: relative; }
+.welc { border: 2px solid var(--warm); border-radius: 8px; padding: 9px 11px; margin: 6px 0; background: color-mix(in srgb, var(--warm) 7%, var(--panel)); font-size: 13.5px; line-height: 1.6; } .welc > b { font-size: 15px; } .welc p { margin: 3px 0; } .welc .btn { margin-top: 5px; }
 .tile .nxb { position: absolute; bottom: 6px; right: 8px; background: var(--warm); color: #fff; font-size: 11px; font-weight: 800; border-radius: 999px; padding: 1px 8px; }
 .gcard .in { background: var(--bg) !important; border: 1.5px solid var(--line) !important; border-radius: 8px !important; }
 @media (max-width: 640px) { .gcard { display: flex !important; flex-direction: column; } .gcard > h3 { order: -2; } .gcard .tago { order: -1; margin-top: 2px !important; } }
@@ -915,6 +916,11 @@ dialog::backdrop { background: rgba(20, 22, 20, .45); }
   .ibtn .rk { display: none; }
   #view { padding: 8px 10px max(8px, env(safe-area-inset-bottom, 0px)); }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); }
+  .grid { grid-template-rows: none; grid-auto-rows: minmax(58px, auto); }   /* スマホ：単元名が 切れない よう 高さは 中身に 合わせる */
+  .gridw .grid { flex: none; }
+  .tile { container-type: normal; overflow: visible; }
+  .tile .nxb { position: static; order: 9; align-self: flex-start; margin: 3px 0 2px; }
+  .tile .pips { margin-top: 4px; order: 10; }
   .tile .gl, .tile small { display: none; }
   .tile b { font-size: 13.5px; }
   .tile .tg { font-size: 15px; }
@@ -1104,41 +1110,41 @@ dialog::backdrop { background: rgba(20, 22, 20, .45); }
 <dialog id="dlg"></dialog>
 
 <script src="js/vendor/vexflow-bravura.js"></script>
-<script src="js/config.js?v=20261127c"></script>
-<script src="js/music.js?v=20261127c"></script>
-<script src="js/core.js?v=20261127c"></script>
-<script src="js/figs.js?v=20261127c"></script>
-<script src="js/terms.js?v=20261127c"></script>
-<script src="js/terms_info.js?v=20261127c"></script>
-<script src="js/terms_pro.js?v=20261127c"></script>
-<script src="js/typenames.js?v=20261127c"></script>
-<script src="js/harmony.js?v=20261127c"></script>
-<script src="js/lessons.js?v=20261127c"></script>
-<script src="js/quiz.js?v=20261127c"></script>
-<script src="js/quiz_more.js?v=20261127c"></script>
-<script src="js/app.js?v=20261127c"></script>
-<script src="js/task.js?v=20261127c"></script>
-<script src="js/exam.js?v=20261127c"></script>
-<script src="js/exam2.js?v=20261127c"></script>
-<script src="js/motivate.js?v=20261127c"></script>
-<script src="js/learn.js?v=20261127c"></script>
-<script src="js/harmony_units.js?v=20261127c"></script>
-<script src="js/harmony_lab.js?v=20261127c"></script>
-<script src="js/harmony_units2.js?v=20261127c"></script>
-<script src="js/harmony_units3.js?v=20261127c"></script>
-<script src="js/harmony_units4.js?v=20261127c"></script>
-<script src="js/harmony_units5.js?v=20261127c"></script>
-<script src="js/harmony_units6.js?v=20261127c"></script>
-<script src="js/counterpoint.js?v=20261127c"></script>
-<script src="js/counterpoint_units.js?v=20261127c"></script>
-<script src="js/counterpoint_units2.js?v=20261127c"></script>
-<script src="js/counterpoint3.js?v=20261127c"></script>
-<script src="js/harmony_reg.js?v=20261127c"></script>
-<script src="js/quiz_more2.js?v=20261127c"></script>
-<script src="js/theory_more.js?v=20261127c"></script>
-<script src="js/stage.js?v=20261127c"></script>
-<script src="js/hints.js?v=20261127c"></script>
-<script src="js/exam3.js?v=20261127c"></script>
-<script src="js/game.js?v=20261127c"></script>
+<script src="js/config.js?v=20261128c"></script>
+<script src="js/music.js?v=20261128c"></script>
+<script src="js/core.js?v=20261128c"></script>
+<script src="js/figs.js?v=20261128c"></script>
+<script src="js/terms.js?v=20261128c"></script>
+<script src="js/terms_info.js?v=20261128c"></script>
+<script src="js/terms_pro.js?v=20261128c"></script>
+<script src="js/typenames.js?v=20261128c"></script>
+<script src="js/harmony.js?v=20261128c"></script>
+<script src="js/lessons.js?v=20261128c"></script>
+<script src="js/quiz.js?v=20261128c"></script>
+<script src="js/quiz_more.js?v=20261128c"></script>
+<script src="js/app.js?v=20261128c"></script>
+<script src="js/task.js?v=20261128c"></script>
+<script src="js/exam.js?v=20261128c"></script>
+<script src="js/exam2.js?v=20261128c"></script>
+<script src="js/motivate.js?v=20261128c"></script>
+<script src="js/learn.js?v=20261128c"></script>
+<script src="js/harmony_units.js?v=20261128c"></script>
+<script src="js/harmony_lab.js?v=20261128c"></script>
+<script src="js/harmony_units2.js?v=20261128c"></script>
+<script src="js/harmony_units3.js?v=20261128c"></script>
+<script src="js/harmony_units4.js?v=20261128c"></script>
+<script src="js/harmony_units5.js?v=20261128c"></script>
+<script src="js/harmony_units6.js?v=20261128c"></script>
+<script src="js/counterpoint.js?v=20261128c"></script>
+<script src="js/counterpoint_units.js?v=20261128c"></script>
+<script src="js/counterpoint_units2.js?v=20261128c"></script>
+<script src="js/counterpoint3.js?v=20261128c"></script>
+<script src="js/harmony_reg.js?v=20261128c"></script>
+<script src="js/quiz_more2.js?v=20261128c"></script>
+<script src="js/theory_more.js?v=20261128c"></script>
+<script src="js/stage.js?v=20261128c"></script>
+<script src="js/hints.js?v=20261128c"></script>
+<script src="js/exam3.js?v=20261128c"></script>
+<script src="js/game.js?v=20261128c"></script>
 </body>
 </html>

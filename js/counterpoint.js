@@ -185,7 +185,7 @@
       if (cd && pd) { mv++; if ((cd > 0) !== (pd > 0)) cont++; }
       if (cd && pd && (cd > 0) === (pd > 0) && v0 === v1 && (v1 === 2 || v1 === 5)) { par = par ? par + 1 : 2; if (par > maxPar) { maxPar = par; kind = v1; } } else par = 0;
     }
-    if (maxPar >= 4) r.push((kind === 2 ? '3度' : '6度') + 'の 並行が ' + maxPar + ' 回 つづく。反行を はさむと 2 つの 声が 独立して 聞こえる。');
+    if (maxPar >= 4) r.push((kind === 2 ? '3度' : '6度') + 'の 平行が ' + maxPar + ' 回 つづく。反行を はさむと 2 つの 声が 独立して 聞こえる。');
     if (mv >= 4 && cont / mv < 0.3) r.push('反行（定旋律と 反対向き）が 少ない（' + cont + ' / ' + mv + '）。反行を ふやすと 声部が 独立する。');
     return r;
   };

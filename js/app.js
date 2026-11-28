@@ -245,6 +245,7 @@
     var tabs = (tab === 'theory' || tab === 'tools') ? [['theory', '🎼 楽典の 単元（' + GK.UNITS.length + '）'], ['tools', '🧰 道具・復習' + (due ? ' ' + due : '')]] : tab === 'harm' && nAdv ? [['harm', '🎹 基礎（' + (GK.HUNITS.length - nAdv) + '）'], ['harm2', '🎓 応用・音大レベル（' + nAdv + '）']] : [];
     V.innerHTML = '<div class="home"><aside class="panel hero">' +
       '<h2 class="cname">' + (tab === 'harm' ? '和声法' : tab === 'cp' ? '対位法' : '楽典') + '</h2><p class="cdesc">' + (tab === 'harm' ? '四声部の 和音の つなぎ方を、楽譜と 音で 見て・聴いて・自分で 書いて 身につける' : tab === 'cp' ? '2 つの メロディーを 同時に 歌わせる 技術。定旋律に 対位線を つけて、ルールと ひびきを 身につける' : '音名・リズム・音程・音階・調・和音・記号を、楽譜と図で 見て・聴いて・解いて 身につける') + '</p>' +
+      welcome(tab, seen) +
       '<div class="stats"><div class="stat"><b>' + pass + '<small>/' + list.length + '</small></b><small>合格した単元</small></div><div class="stat"><b>' + GK.fmtN(RW.drillOk) + '</b><small>演習の正解</small></div><div class="stat"><b>' + GK.levelOf(RW.coins).name + '</b><small>段位</small></div></div>' +
       (GK.motivHTML ? GK.motivHTML(tab) : '') +
       (task ? '<div class="taskbox">📮 <span>課題 <b>' + (GK.taskDone ? GK.taskDone() : 0) + '/' + task.units.length + '</b> 合格</span><button type="button" class="btn" data-go="#task">見る</button></div>' : '') +
@@ -257,7 +258,19 @@
       '</aside><section class="gridw">' + (tabs.length ? '<div class="mtabs ccs">' + tabs.map(function (x) { return '<button type="button" data-c="' + x[0] + '" data-go="#home/' + x[0] + '" aria-pressed="' + (x[0] === tab0) + '">' + x[1] + '</button>'; }).join('') + '</div>' : '') +
       '<div class="grid" style="--c1:' + cols + ';--r1:' + rows + ';--c2:3;--r2:' + Math.ceil(n / 3) + ';--c3:2;--r3:' + Math.ceil(n / 2) + '">' + tiles + '</div></section></div>';
     GK.motivBind && GK.motivBind(V, tab);
+    var wc = $('#welcX'); if (wc) wc.onclick = function () { GK.store.set('welc:' + (tab === 'tools' ? 'theory' : tab), 1); wc.closest('.welc').remove(); };
   });
+  // はじめての 人への 案内（その コースで まだ 1 つも 授業を 見て いない とき。「わかった」で 消える）
+  function welcome(tab, seen) {
+    var k = tab === 'tools' ? 'theory' : tab; if (seen || GK.store.get('welc:' + k, 0)) return '';
+    var T = {
+      theory: ['👋 はじめての 方へ', ['<b>楽典</b> ＝ 楽譜を 読む ための きまり（音の 名前・リズム・音階・和音 など）。', '下の「<b>▶ はじめる</b>」を 押すと 単元 01 から 始まります。<b>💡 ポイント</b>（図と 音で 説明）→ <b>💪 演習</b>（10 問）→ <b>🏁 テスト</b> の 順に 進みます。', '01 から 順番に やるのが おすすめ。まちがえても 大丈夫、解説が 出て あとで もう一度 出ます。']],
+      harm: ['👋 和声法を はじめる 前に', ['<b>和声法</b> ＝ 和音を 4 人の 合唱（ソプラノ・アルト・テノール・バス）で きれいに つなぐ 方法。', '楽典の <b>音程・調と調号・和音</b>（単元 06・09・10）が わかって いると 進めやすい です。まだの 人は 右上の 🎼 で 楽典へ。', 'H1 から 順番に。授業 → 演習 → <b>✍️ 実践</b>（自分で 書いて 自動チェック）と 進みます。']],
+      cp: ['👋 対位法を はじめる 前に', ['<b>対位法</b> ＝ 2 つの メロディーを 同時に 重ねる 方法。', '楽典の <b>音程</b>（単元 06）が わかれば 始められます。和声法を 先に やって いなくても 大丈夫 です。', 'C1 から 順番に。C4 からは <b>✍️ 実践</b> で 自分で 書いて 自動チェック できます。']]
+    }[k];
+    if (!T) return '';
+    return '<div class="welc"><b>' + T[0] + '</b>' + T[1].map(function (x, i) { return '<p>' + '①②③'.charAt(i) + ' ' + x + '</p>'; }).join('') + '<button type="button" class="btn sm" id="welcX">わかった（とじる）</button></div>';
+  }
 
   /* =========================================================
      単元：💡 ポイント ／ 💪 演習 ／ 🏁 テスト
